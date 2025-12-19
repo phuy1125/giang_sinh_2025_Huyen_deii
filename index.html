@@ -12,6 +12,9 @@
         crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
 
+    <!-- Three.js Post-Processing & Addons (Global) -->
+    <script src="https://unpkg.com/three@0.128.0/examples/js/objects/Reflector.js"></script>
+
     <style>
         body {
             margin: 0;
@@ -124,7 +127,7 @@
     </div>
 
     <!-- Vandiep -->
-    <div id="copyright">© by vandiep</div>
+    <div id="copyright">© by ck em Huyen</div>
 
     <div id="canvas-container"></div>
     <video class="input_video" style="display:none"></video>
@@ -206,6 +209,7 @@
 
         let scene, camera, renderer;
         let groupGold, groupRed, groupGift, groupSnow;
+        let groundMirror;
         let photoMeshes = [];
         let titleMesh, starMesh, loveMesh;
         let snowmanGroup; // New Snowman
@@ -238,7 +242,34 @@
             createSnowman();    // New Snowman
             createPhotos();
             createDecorations();
+            createGround();     // New Ground & Reflection
+
             animate();
+        }
+
+        function createGround() {
+            const geo = new THREE.CircleGeometry(100, 64);
+            groundMirror = new THREE.Reflector(geo, {
+                clipBias: 0.003,
+                textureWidth: window.innerWidth * window.devicePixelRatio,
+                textureHeight: window.innerHeight * window.devicePixelRatio,
+                color: 0x777777
+            });
+            groundMirror.position.y = -35;
+            groundMirror.rotation.x = -Math.PI / 2;
+            scene.add(groundMirror);
+
+            // Add a snowy overlay plane on top because Reflector is perfect mirror
+            const planeGeo = new THREE.CircleGeometry(100.1, 64);
+            const planeMat = new THREE.MeshBasicMaterial({
+                color: 0xFFFFFF,
+                transparent: true,
+                opacity: 0.15 // Icy look
+            });
+            const snowPlane = new THREE.Mesh(planeGeo, planeMat);
+            snowPlane.position.y = -34.9;
+            snowPlane.rotation.x = -Math.PI / 2;
+            scene.add(snowPlane);
         }
 
         function createVariableParticleSystem(type, count, size) {
@@ -480,7 +511,7 @@
             lCtx.font = 'bold 120px "Segoe UI", sans-serif';
             lCtx.fillStyle = '#FF69B4'; lCtx.textAlign = 'center';
             lCtx.shadowColor = "#FF1493"; lCtx.shadowBlur = 40;
-            lCtx.fillText("I LOVE YOU ❤️", 512, 130);
+            lCtx.fillText("Iu Huyen nhìu ❤️", 512, 130);
             const loveTex = new THREE.CanvasTexture(loveCanvas);
             const loveMat = new THREE.MeshBasicMaterial({ map: loveTex, transparent: true, blending: THREE.AdditiveBlending });
             loveMesh = new THREE.Mesh(new THREE.PlaneGeometry(70, 18), loveMat);
@@ -674,8 +705,10 @@
                     }
                 });
             }
+
             renderer.render(scene, camera);
         }
+
 
         function startSystem() {
             document.getElementById('btnStart').style.display = 'none';
@@ -711,7 +744,29 @@
                     const avgDist = openDist / 4;
                     const pinchDist = Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y);
 
-                    if (avgDist < 0.25) {
+                    // Point Gesture: Index extended, others curled
+                    const iExt = Math.hypot(lm[8].x - lm[0].x, lm[8].y - lm[0].y);
+                    const mExt = Math.hypot(lm[12].x - lm[0].x, lm[12].y - lm[0].y);
+                    const rExt = Math.hypot(lm[16].x - lm[0].x, lm[16].y - lm[0].y);
+                    const pExt = Math.hypot(lm[20].x - lm[0].x, lm[20].y - lm[0].y);
+
+                    const isPoint = (iExt > 0.1) && (mExt < 0.1) && (rExt < 0.1) && (pExt < 0.1);
+
+                    if (isPoint) {
+                        state = 'POINT';
+                        // Simple angle logic for pointing
+                        // Map handX (0..1) to angle (0..2*PI)
+                        // Inverse of the EXPLODE circle logic
+                        // handX=0.5 -> center, 0 -> left, 1 -> right
+                        // Let's assume user points to the "shelf" of photos
+                        const angle = (handX - 0.5) * -Math.PI; // -90 to +90 degrees effectively
+                        // ... Logic to select closest photo ...
+                        // For now, let's just make it spin to the handX
+                        selectedIndex = Math.floor(handX * photoFiles.length);
+                        if (selectedIndex < 0) selectedIndex = 0;
+                        if (selectedIndex >= photoFiles.length) selectedIndex = photoFiles.length - 1;
+
+                    } else if (avgDist < 0.25) {
                         state = 'TREE';
                     } else if (pinchDist < 0.05) {
                         state = 'PHOTO';
